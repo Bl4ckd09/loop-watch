@@ -1,0 +1,21 @@
+{
+  "sessions": 760,
+  "sessionsWithChecks": 113,
+  "recognisedChecks": 200,
+  "failedChecks": 33,
+  "alerts": 0,
+  "sessionsWithAlerts": 0,
+  "skippedLines": 0,
+  "alertsFollowedByPass": 0,
+  "rawLoops": 0,
+  "rawLoopsWithAlert": 0,
+  "rawLoopsWithoutAlert": {
+    "unrecognised command": 0,
+    "compound command": 0,
+    "failure text changed": 0,
+    "no recognised failure text": 0,
+    "other": 0
+  },
+  "medianFurtherSameFailures": 0,
+  "medianMinutesAfterAlert": 0
+}
