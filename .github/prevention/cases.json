@@ -1,0 +1,21 @@
+[
+  {
+    "probe": "loop.cjs",
+    "files": [
+      "loop-watch.mjs"
+    ],
+    "expected": {
+      "three_edits_alert": true,
+      "repeated_revision_quiet": true,
+      "rust_error_alert": true,
+      "redirected_test_alert": true
+    },
+    "advisory": [
+      "redirected_test_alert",
+      "rust_error_alert"
+    ],
+    "debt": {},
+    "control": "three_edits_alert",
+    "rejected": false
+  }
+]
