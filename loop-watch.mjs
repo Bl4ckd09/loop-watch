@@ -1,14 +1,19 @@
 import { randomBytes } from 'node:crypto';
 
-const CHECK = /^(?:(?:uv run |(?:\S*\/)?python[\d.]* -m )?pytest|(?:npm|pnpm|bun) (?:run )?(?:test|typecheck|build)|node --test|(?:npx )?vitest(?: run)?|cargo (?:test|check|build)|go test|arduino-cli compile)(?=\s|$)/;
+const CHECK = /^(?:(?:uv run |(?:\S*\/)?python[\d.]* -m )?pytest|(?:npm|pnpm|bun) (?:run )?(?:test|typecheck|build)|node --test|(?:npx )?(?:vitest(?: run)?|tsc)|cargo (?:test|check|build)|go test|arduino-cli compile)(?=\s|$)/;
 const EDITS = new Set(['edit', 'write', 'ast_edit']);
 const THRESHOLD = 3;
 
 function checkFor(input) {
   if (typeof input?.command !== 'string') return;
   const command = input.command.trim();
-  const check = command.replace(/^cd [^\n;&|]+ &&\s*/, '');
-  // ponytail: inspect one check per shell call. Add structured shell events for compound checks.
+  if (/[\n`]|\$\(/.test(command)) return;
+  // Strip only simple assignment prefixes and a final stderr redirect for matching.
+  // The original command remains the key. Neither assignments nor arguments go into the label.
+  const check = command.replace(/^cd [^\n;&|]+ &&\s*/, '')
+    .replace(/^(?:[A-Za-z_]\w*=[\w./:+-]*[ \t]+)+/, '')
+    .replace(/[ \t]+2>&1$/, '');
+  // Inspect only one check per shell call.
   if (/[\n;&|`]/.test(check)) return;
   const match = CHECK.exec(check);
   if (match) return { command, label: match[0].replace(/^.*\bpytest$/, 'pytest') };
@@ -18,8 +23,12 @@ function failure(content) {
   for (const block of content ?? []) {
     if (block.type !== 'text') continue;
     const text = block.text.replace(/\x1b\[[0-9;]*m/g, '');
-    const match = text.match(/^\s*(?:FAILED\s+\S[^\n]*|--- FAIL:\s+\S+|\S.*?\berror(?: TS\d+)?:\s*\S[^\n]*|(?:AssertionError|ModuleNotFoundError|SyntaxError):\s*\S[^\n]*)/im);
-    if (match) return match[0].trim().replace(/:\d+(?=[:),])/g, ':#');
+    const match = text.match(/^\s*(?:FAILED\s+\S[^\n]*|--- FAIL:\s+\S+|(?:\S[^\n]*?[ \t])?error(?: TS\d+|\[E\d+\])?:\s*\S[^\n]*|(?:AssertionError(?: \[ERR_ASSERTION\])?|ModuleNotFoundError|SyntaxError):\s*\S[^\n]*)/im);
+    if (match) return match[0].trim()
+      .replace(/:\d+(?=[:),])/g, ':#')
+      .replace(/(\.[a-z0-9]+):\d+$/i, '$1:#')
+      .replace(/\bline \d+\b/gi, 'line #')
+      .replace(/\(\d+,\d+\)(?=: error TS)/g, '(#,#)');
   }
 }
 

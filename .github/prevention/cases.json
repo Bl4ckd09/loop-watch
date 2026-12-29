@@ -10,10 +10,7 @@
       "rust_error_alert": true,
       "redirected_test_alert": true
     },
-    "advisory": [
-      "redirected_test_alert",
-      "rust_error_alert"
-    ],
+    "advisory": [],
     "debt": {},
     "control": "three_edits_alert",
     "rejected": false

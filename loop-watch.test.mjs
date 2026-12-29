@@ -102,3 +102,16 @@ test('the warning is immediate, and the optional OTLP link selects the flagged c
   assert.equal(s.notices.at(-1), `Loop watch evidence: ${host}/project/demo-project/traces/${flagged.traceId}?observation=${flagged.spanId}`);
   assert.doesNotMatch(request.body, /test_layout|private_test|test-project|actual differs|test-secret/);
 });
+
+test('assignment values stay out of warnings and remain part of the command identity', () => {
+  const s = session();
+  for (const value of ['first', 'second', 'first', 'first']) {
+    s.check(`PYTHONPATH=${value} pytest -q 2>&1`, pythonFailure);
+    s.edit();
+  }
+  assert.deepEqual(s.notices, []);
+  s.check('PYTHONPATH=first pytest -q 2>&1', pythonFailure);
+  assert.equal(s.notices.length, 1);
+  assert.match(s.notices[0], /pytest returned/);
+  assert.doesNotMatch(s.notices[0], /PYTHONPATH|first|2>&1/);
+});
