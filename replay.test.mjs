@@ -152,3 +152,53 @@ test('separates raw miss reasons and stops follow-up at a user turn', async (t) 
   assert.equal(totals.medianFurtherSameFailures, 0.5);
   assert.equal(totals.medianMinutesAfterAlert, ((lastFailure - firstAlert) + (pass - secondAlert)) / (2 * minute));
 });
+
+// Expected alerts are specified independently of the detector and its raw-loop heuristic.
+test('labeled replay warns exactly on the third eligible failure', async (t) => {
+  const dir = await sandbox(t);
+  const expected = new Map();
+  const positive = [
+    ['pytest', 'pytest', 'FAILED tests/unit.py::test_sum'],
+    ['redirect', 'pytest -q 2>&1', 'FAILED tests/unit.py::test_sum'],
+    ['rust', 'cargo check', 'error[E0308]: mismatched types'],
+    ['node', 'node --test', 'AssertionError [ERR_ASSERTION]: values differ'],
+    ['ts', 'npx tsc --noEmit', 'src/app.ts(11,3): error TS2322: wrong type'],
+    ['python-lines', 'python -m pytest', 'SyntaxError: invalid syntax (unit.py, line LINE)'],
+    ['env', 'PYTHONPATH=. pytest', 'FAILED tests/unit.py::test_sum'],
+  ];
+  for (const [name, cmd, error] of positive) {
+    const s = session();
+    const when = loop(s, [10, 12, 14].map(n => error.replace('LINE', n)), cmd);
+    s.edit();
+    s.check(error.replace('LINE', 16), cmd);
+    await s.save(dir, name);
+    expected.set(name, when);
+  }
+
+  const negative = {
+    'changing-error': s => loop(s, [failure, 'SyntaxError: changed', failure]),
+    'no-edits': s => { for (let i = 0; i < 3; i++) s.check(failure); },
+    'rejected-edit': s => { s.check(failure); s.edit('edit', true); s.check(failure); s.edit(); s.check(failure); },
+    'pass-third': s => loop(s, [failure, failure, undefined]),
+    'different-tests': s => loop(s, ['FAILED a', 'FAILED b', 'FAILED c'], 'pytest'),
+    'new-turn': s => { s.check(failure); s.edit(); s.user(); s.check(failure); s.edit(); s.check(failure); },
+    'expired': s => { s.check(failure); s.edit(); s.wait(11); s.check(failure); s.edit(); s.check(failure); },
+    'pipeline': s => loop(s, Array(3).fill(failure), 'pytest 2>&1 | tail'),
+    'compound': s => loop(s, Array(3).fill(failure), 'pytest 2>&1 && echo done'),
+    'rust-code-change': s => loop(s, ['error[E0308]: type', 'error[E0400]: type', 'error[E0308]: type'], 'cargo test'),
+    'value-change': s => loop(s, ['AssertionError: got 1', 'AssertionError: got 2', 'AssertionError: got 3']),
+  };
+  for (const [name, fill] of Object.entries(negative)) {
+    const s = session();
+    fill(s);
+    await s.save(dir, name);
+  }
+
+  const { totals } = await run(dir, '--details', 'private/labeled.json');
+  assert.equal(totals.sessions, expected.size + Object.keys(negative).length);
+  assert.equal(totals.skippedLines, 0);
+  const alerts = JSON.parse(await readFile(join(dir, 'private/labeled.json'), 'utf8'));
+  const actual = alerts.map(a => [a.sessionFile.split('/').at(-1).slice(0, -6), a.time]);
+  assert.deepEqual(actual.sort(), [...expected].sort());
+  assert.equal(totals.alerts, expected.size);
+});

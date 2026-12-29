@@ -49,3 +49,6 @@ jobs:
       - name: Verify proposed control changes after base checks
         if: steps.controls.outputs.changed == 'true'
         run: python -IB candidate/.github/prevention/check.py candidate base
+      - name: Replay labeled synthetic sessions and test the extension
+        working-directory: candidate
+        run: node --test loop-watch.test.mjs replay.test.mjs
